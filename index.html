@@ -87,6 +87,17 @@ async function sbUpsertRow(key, dataObj) {
   // こうしないと呼び出し元が別のタイミングで new Date() を取り直してしまい、
   // 「自分がいま保存した内容」を「他端末からの更新」と誤検知してしまう
   // （＝保存するたびに画面が強制リロードされ、入力が中断されるバグの原因）。
+  // ★空データ上書き防止（2026-12-26追加）: 注文が大幅に減る保存は止める
+  try {
+    const cur = await sbFetchRow(key);
+    const curOrders = cur && cur.data && Array.isArray(cur.data.orders) ? cur.data.orders.length : 0;
+    const newOrders = dataObj && Array.isArray(dataObj.orders) ? dataObj.orders.length : 0;
+    if (curOrders > 0 && newOrders < curOrders * 0.5) {
+      console.error("空データ上書きを防止しました", curOrders, newOrders);
+      alert("データ保護のため保存を止めました。画面を再読み込みしてください。");
+      return null;
+    }
+  } catch (e) { console.error("guard check failed", e); }
   const updatedAt = new Date().toISOString();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/app_state?on_conflict=id`, {
     method: "POST",
